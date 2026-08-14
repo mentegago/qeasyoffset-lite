@@ -30,7 +30,14 @@ namespace QuestLite {
 
     namespace PresetManager {
         // Must be called once from setup(), before anything else in this namespace is used.
+        // Safe to call before il2cpp_functions::Init() - does no IL2CPP-backed work.
         void Init();
+
+        // Re-applies whatever preset was selected on a previous run, if any. Must be called
+        // from late_load(), AFTER il2cpp_functions::Init() - ApplyByName() calls real
+        // IL2CPP-backed engine functions (Quaternion::Euler etc.) via ComputeHandOffset(),
+        // which crashes if those function pointers haven't been resolved yet.
+        void ApplyPersistedSelection();
 
         // Absolute path to the folder presets are read from, creating it if missing.
         std::string GetPresetsDir();

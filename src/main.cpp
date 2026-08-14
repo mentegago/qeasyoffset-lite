@@ -1,9 +1,13 @@
 #include "main.hpp"
 
+#include <string>
+
 #include "GlobalNamespace/IVRPlatformHelper.hpp"
+#include "GlobalNamespace/Saber.hpp"
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
 #include "UI/SettingsMenu.hpp"
+#include "UnityEngine/Resources.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "custom-types/shared/register.hpp"
 #include "scotland2/shared/modloader.h"
@@ -26,6 +30,67 @@ Configuration &getConfig() {
 namespace {
   const Vector3 kDefaultLeftPosition(-0.2f, 0.05f, 0.0f);
   const Vector3 kDefaultRightPosition(0.2f, 0.05f, 0.0f);
+
+  // TEMPORARY diagnostics, investigating why the offset doesn't match PC. Both are bounded,
+  // non-recursive checks (no unbounded fan-out into children, no per-node file logging across
+  // an entire subtree) - the launch crash this looked like it caused earlier was actually an
+  // unrelated IL2CPP-init-ordering bug in PresetManager, now fixed separately.
+
+  // Logs _viewAnchorTransform's baked-in local pose once per hand - a single field read, no
+  // traversal. Tells us whether the game's own official per-controller-type profile bakes a
+  // non-identity offset into a transform we never touch.
+  void DumpAnchorOnce(VRController *self, bool isLeft) {
+    static bool loggedLeft = false;
+    static bool loggedRight = false;
+    bool &logged = isLeft ? loggedLeft : loggedRight;
+    if (logged) return;
+    logged = true;
+
+    auto anchor = self->____viewAnchorTransform;
+    if (!anchor) {
+      PaperLogger.info("{} _viewAnchorTransform is null", isLeft ? "Left" : "Right");
+      return;
+    }
+    auto pos = anchor->get_localPosition();
+    auto rotEuler = anchor->get_localRotation().get_eulerAngles();
+    PaperLogger.info(
+        "{} _viewAnchorTransform localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", isLeft ? "Left" : "Right", pos.x, pos.y, pos.z,
+        rotEuler.x, rotEuler.y, rotEuler.z
+    );
+  }
+
+  // Walks UP a live Saber's ancestor chain (parent, grandparent, ...) - a single linear walk,
+  // bounded to 10 hops, no fan-out into children at all - to see whether it's parented under
+  // VRController.transform (which we modify) or _viewAnchorTransform (which we don't). Sabers
+  // only exist during actual gameplay, not the menu, so this retries (cheaply - it's just an
+  // integer check once the attempt budget or success flag is set) for a bounded number of
+  // frames rather than scanning the scene forever if no level is ever entered.
+  void DumpSaberAncestryOnce() {
+    static bool logged = false;
+    static int attempts = 0;
+    if (logged || attempts > 600) return;
+    attempts++;
+
+    bool foundAny = false;
+    for (auto &saber : Resources::FindObjectsOfTypeAll<Saber *>()) {
+      foundAny = true;
+      PaperLogger.info("=== Ancestor chain for Saber '{}' ===", static_cast<std::string>(saber->get_name()));
+      Transform *t = saber->get_transform();
+      int depth = 0;
+      while (t && depth < 10) {
+        auto pos = t->get_localPosition();
+        auto rotEuler = t->get_localRotation().get_eulerAngles();
+        PaperLogger.info(
+            "  [{}] {} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", depth, static_cast<std::string>(t->get_name()), pos.x, pos.y,
+            pos.z, rotEuler.x, rotEuler.y, rotEuler.z
+        );
+        t = t->get_parent();
+        depth++;
+      }
+    }
+
+    if (foundAny) logged = true;
+  }
 }
 
 // A 1-to-1 port of EasyOffset PC's own Harmony patch on this exact method
@@ -44,6 +109,8 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
   }
 
   bool isLeft = self->____node == XR::XRNode::LeftHand;
+  DumpAnchorOnce(self, isLeft);
+  DumpSaberAncestryOnce();
 
   Vector3 pos;
   Quaternion rot;
@@ -85,6 +152,9 @@ MOD_EXTERN_FUNC void setup(CModInfo *info) noexcept {
 MOD_EXTERN_FUNC void late_load() noexcept {
   il2cpp_functions::Init();
   custom_types::Register::AutoRegister();
+
+  // Must happen after il2cpp_functions::Init() above - see PresetManager::ApplyPersistedSelection().
+  QuestLite::PresetManager::ApplyPersistedSelection();
 
   BSML::Init();
   QuestLite::UI::RegisterMainMenuButton();

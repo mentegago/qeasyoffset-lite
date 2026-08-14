@@ -38,14 +38,22 @@ namespace QuestLite::PresetManager {
     }
 
     void Init() {
+        // Deliberately does not call ApplyByName() here: that goes through
+        // ComputeHandOffset(), which calls real IL2CPP-backed engine functions
+        // (Quaternion::Euler, etc.). Init() runs from setup(), which happens BEFORE
+        // il2cpp_functions::Init() (called from late_load()) has resolved those function
+        // pointers - calling them this early crashes on every launch once a preset has
+        // ever been selected (i.e. the config is no longer empty). See ApplyPersistedSelection().
         ConfigUtils::ConfigParent<ModConfig_t>::Init(modInfo);
         std::filesystem::create_directories(GetPresetsDir());
+    }
 
+    void ApplyPersistedSelection() {
         auto selected = getModConfig().selectedPreset.GetValue();
-        if (!selected.empty()) {
-            if (!ApplyByName(selected)) {
-                PaperLogger.warn("Could not re-apply last selected preset '{}' on startup", selected);
-            }
+        if (selected.empty()) return;
+
+        if (!ApplyByName(selected)) {
+            PaperLogger.warn("Could not re-apply last selected preset '{}' on startup", selected);
         }
     }
 
