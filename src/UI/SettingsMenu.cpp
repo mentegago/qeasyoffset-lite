@@ -38,12 +38,12 @@ namespace QuestLite::UI {
 
     void RegisterSettingsMenu() {
         BSML::Register::RegisterSettingsMenu(
-            "EasyOffset Lite",
+            "QEasyOffset Lite",
             [](HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling) {
                 if (firstActivation) {
                     auto* container = CreateScrollableSettingsContainer(self->get_transform());
 
-                    auto* title = CreateText(container->get_transform(), "EasyOffset Lite", {0, 0}, {0, 7});
+                    auto* title = CreateText(container->get_transform(), "QEasyOffset Lite", {0, 0}, {0, 7});
                     title->set_fontSize(6.0f);
 
                     AddConfigValueToggle(container->get_transform(), getModConfig().enabled);
