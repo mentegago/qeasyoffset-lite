@@ -52,9 +52,6 @@ namespace QuestLite::UI {
 
                     AddConfigValueToggle(container->get_transform(), getModConfig().enabled);
 
-                    // EXPERIMENTAL: see PresetManager.hpp. A/B toggle, no rebuild needed.
-                    AddConfigValueToggle(container->get_transform(), getModConfig().applyOculusModeCorrection);
-
                     CreateText(
                         container->get_transform(),
                         "Copy a PC EasyOffset preset (.json) into:\n" + PresetManager::GetPresetsDir(),
@@ -71,6 +68,29 @@ namespace QuestLite::UI {
                     });
 
                     CreateUIButton(container->get_transform(), "Refresh List", [] { RefreshDropdown(); });
+
+                    // Manual per-hand nudge (cm), added on top of whatever the selected preset
+                    // computes rather than replacing it - see main.cpp's VRController_Update.
+                    CreateText(container->get_transform(), "Manual Adjustment (cm)", {0, 0}, {0, 7})->set_fontSize(4.0f);
+
+                    CreateText(container->get_transform(), "Left Hand", {0, 0}, {0, 6})->set_fontSize(3.5f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().leftAdjustX, 1, 0.5f, -30.0f, 30.0f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().leftAdjustY, 1, 0.5f, -30.0f, 30.0f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().leftAdjustZ, 1, 0.5f, -30.0f, 30.0f);
+
+                    CreateText(container->get_transform(), "Right Hand", {0, 0}, {0, 6})->set_fontSize(3.5f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().rightAdjustX, 1, 0.5f, -30.0f, 30.0f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().rightAdjustY, 1, 0.5f, -30.0f, 30.0f);
+                    AddConfigValueIncrementFloat(container->get_transform(), getModConfig().rightAdjustZ, 1, 0.5f, -30.0f, 30.0f);
+
+                    CreateUIButton(container->get_transform(), "Reset Manual Adjustment", [] {
+                        getModConfig().leftAdjustX.SetValue(0.0f);
+                        getModConfig().leftAdjustY.SetValue(0.0f);
+                        getModConfig().leftAdjustZ.SetValue(0.0f);
+                        getModConfig().rightAdjustX.SetValue(0.0f);
+                        getModConfig().rightAdjustY.SetValue(0.0f);
+                        getModConfig().rightAdjustZ.SetValue(0.0f);
+                    });
 
                     // TEMPORARY: see Diagnostics.hpp. On-demand rather than automatic so it
                     // fires at a moment the user actually has a logcat capture running,

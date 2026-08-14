@@ -63,21 +63,21 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
     rot = Quaternion::op_Inequality(self->____lastTrackedRotation, Quaternion::get_identity()) ? self->____lastTrackedRotation : Quaternion::get_identity();
   }
 
-  if (QuestLite::getModConfig().applyOculusModeCorrection.GetValue()) {
-    // EasyOffset PC's own dormant TransformUtils.RemoveOculusModeOffsets, applied to the raw
-    // tracked pose before anything else - see PresetManager.hpp for why this is here as a
-    // toggle rather than assumed on or off.
-    rot = Quaternion::op_Multiply(rot, Quaternion::Euler(Vector3(-40.0f, 0.0f, 0.0f)));
-    pos = Vector3::op_Addition(pos, Quaternion::op_Multiply(rot, Vector3(0.0f, 0.0f, 0.055f)));
-  }
-
   auto transform = self->get_transform();
   transform->SetLocalPositionAndRotation(pos, rot);
 
   auto const &offsets = QuestLite::PresetManager::Current();
   auto const &hand = isLeft ? offsets.left : offsets.right;
 
-  transform->Translate(hand.position);
+  // Manual per-hand nudge, layered on top of the preset's own offset rather than replacing
+  // it - stored in centimeters in config (matching how the preset file itself expresses
+  // positions), converted to meters here.
+  auto &config = QuestLite::getModConfig();
+  Vector3 manualAdjustmentCm = isLeft ? Vector3(config.leftAdjustX.GetValue(), config.leftAdjustY.GetValue(), config.leftAdjustZ.GetValue())
+                                      : Vector3(config.rightAdjustX.GetValue(), config.rightAdjustY.GetValue(), config.rightAdjustZ.GetValue());
+  Vector3 manualAdjustment = Vector3::op_Multiply(manualAdjustmentCm, 0.01f);
+
+  transform->Translate(Vector3::op_Addition(hand.position, manualAdjustment));
   transform->set_rotation(Quaternion::op_Multiply(transform->get_rotation(), Quaternion::Euler(hand.rotationEuler)));
 
   QuestLite::Diagnostics::LogAppliedOffsetPeriodically(
