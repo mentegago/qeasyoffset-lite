@@ -3,9 +3,11 @@
 #include <string>
 
 #include "GlobalNamespace/IVRPlatformHelper.hpp"
+#include "GlobalNamespace/Saber.hpp"
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
 #include "UI/SettingsMenu.hpp"
+#include "UnityEngine/Resources.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "custom-types/shared/register.hpp"
 #include "scotland2/shared/modloader.h"
@@ -29,47 +31,66 @@ namespace {
   const Vector3 kDefaultLeftPosition(-0.2f, 0.05f, 0.0f);
   const Vector3 kDefaultRightPosition(0.2f, 0.05f, 0.0f);
 
-  // TEMPORARY diagnostic: dumps VRController's transform hierarchy once per hand, so we can
-  // see (a) whether _viewAnchorTransform carries a non-identity baseline offset from the
-  // game's own official per-controller-type profile, which our hook never touches, and
-  // (b) where the actual saber render model is parented (directly under VRController's
-  // transform, which we DO modify, or under _viewAnchorTransform, which we don't) - either
-  // of which would explain a large discrepancy vs PC without any bug in the offset math itself.
-  void DumpHierarchy(Transform *transform, int depth, int maxDepth) {
-    if (!transform || depth > maxDepth) return;
-    auto localPos = transform->get_localPosition();
-    auto localRotEuler = transform->get_localRotation().get_eulerAngles();
-    std::string indent(static_cast<size_t>(depth) * 2, ' ');
-    PaperLogger.info(
-        "{}{} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", indent, static_cast<std::string>(transform->get_name()), localPos.x,
-        localPos.y, localPos.z, localRotEuler.x, localRotEuler.y, localRotEuler.z
-    );
-    int childCount = transform->GetChildCount();
-    for (int i = 0; i < childCount; i++) {
-      DumpHierarchy(transform->GetChild(i), depth + 1, maxDepth);
-    }
-  }
+  // TEMPORARY diagnostics. The previous version of this recursively walked and logged every
+  // descendant of VRController's transform (mesh/bone/particle sub-hierarchies included) with
+  // a file-logging call per node, synchronously inside Update() on the very first frame - almost
+  // certainly what crashed launch (blocked the main thread long enough to trip Android's ANR
+  // watchdog). Replaced with two bounded, O(1)-ish checks: no recursion, no unbounded fan-out.
 
-  void DumpControllerOnce(VRController *self, bool isLeft) {
+  // Logs _viewAnchorTransform's baked-in local pose once per hand - a single field read, no
+  // traversal. Tells us whether the game's own official per-controller-type profile bakes a
+  // non-identity offset into a transform we never touch.
+  void DumpAnchorOnce(VRController *self, bool isLeft) {
     static bool loggedLeft = false;
     static bool loggedRight = false;
     bool &logged = isLeft ? loggedLeft : loggedRight;
     if (logged) return;
     logged = true;
 
-    PaperLogger.info("=== Hierarchy dump for {} VRController ===", isLeft ? "Left" : "Right");
     auto anchor = self->____viewAnchorTransform;
-    if (anchor) {
-      auto anchorPos = anchor->get_localPosition();
-      auto anchorRotEuler = anchor->get_localRotation().get_eulerAngles();
-      PaperLogger.info(
-          "_viewAnchorTransform localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", anchorPos.x, anchorPos.y, anchorPos.z,
-          anchorRotEuler.x, anchorRotEuler.y, anchorRotEuler.z
-      );
-    } else {
-      PaperLogger.info("_viewAnchorTransform is null");
+    if (!anchor) {
+      PaperLogger.info("{} _viewAnchorTransform is null", isLeft ? "Left" : "Right");
+      return;
     }
-    DumpHierarchy(self->get_transform(), 0, 6);
+    auto pos = anchor->get_localPosition();
+    auto rotEuler = anchor->get_localRotation().get_eulerAngles();
+    PaperLogger.info(
+        "{} _viewAnchorTransform localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", isLeft ? "Left" : "Right", pos.x, pos.y, pos.z,
+        rotEuler.x, rotEuler.y, rotEuler.z
+    );
+  }
+
+  // Walks UP a live Saber's ancestor chain (parent, grandparent, ...) - a single linear walk,
+  // bounded to 10 hops, no fan-out into children at all - to see whether it's parented under
+  // VRController.transform (which we modify) or _viewAnchorTransform (which we don't). Sabers
+  // only exist during actual gameplay, not the menu, so this retries (cheaply - it's just an
+  // integer check once the attempt budget or success flag is set) for a bounded number of
+  // frames rather than scanning the scene forever if no level is ever entered.
+  void DumpSaberAncestryOnce() {
+    static bool logged = false;
+    static int attempts = 0;
+    if (logged || attempts > 600) return;
+    attempts++;
+
+    bool foundAny = false;
+    for (auto &saber : Resources::FindObjectsOfTypeAll<Saber *>()) {
+      foundAny = true;
+      PaperLogger.info("=== Ancestor chain for Saber '{}' ===", static_cast<std::string>(saber->get_name()));
+      Transform *t = saber->get_transform();
+      int depth = 0;
+      while (t && depth < 10) {
+        auto pos = t->get_localPosition();
+        auto rotEuler = t->get_localRotation().get_eulerAngles();
+        PaperLogger.info(
+            "  [{}] {} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", depth, static_cast<std::string>(t->get_name()), pos.x, pos.y,
+            pos.z, rotEuler.x, rotEuler.y, rotEuler.z
+        );
+        t = t->get_parent();
+        depth++;
+      }
+    }
+
+    if (foundAny) logged = true;
   }
 }
 
@@ -89,7 +110,8 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
   }
 
   bool isLeft = self->____node == XR::XRNode::LeftHand;
-  DumpControllerOnce(self, isLeft);
+  DumpAnchorOnce(self, isLeft);
+  DumpSaberAncestryOnce();
 
   Vector3 pos;
   Quaternion rot;
