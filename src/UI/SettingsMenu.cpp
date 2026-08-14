@@ -36,15 +36,18 @@ namespace QuestLite::UI {
         }
     }
 
-    void RegisterSettingsMenu() {
-        BSML::Register::RegisterSettingsMenu(
+    void RegisterMainMenuButton() {
+        // Puts a "QEasyOffset Lite" button in the main menu's left side panel (next to
+        // Solo/Multiplayer/etc.), rather than burying this under Settings > Mods. Uses the
+        // plain-callback view controller registration, so no dedicated FlowCoordinator or
+        // ViewController subclass is needed - same callback shape as RegisterSettingsMenu.
+        BSML::Register::RegisterMainMenuViewControllerMethod(
             "QEasyOffset Lite",
+            "QEasyOffset Lite",
+            "Pick a saber offset preset exported from PC EasyOffset",
             [](HMUI::ViewController* self, bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling) {
                 if (firstActivation) {
                     auto* container = CreateScrollableSettingsContainer(self->get_transform());
-
-                    auto* title = CreateText(container->get_transform(), "QEasyOffset Lite", {0, 0}, {0, 7});
-                    title->set_fontSize(6.0f);
 
                     AddConfigValueToggle(container->get_transform(), getModConfig().enabled);
 
@@ -67,8 +70,7 @@ namespace QuestLite::UI {
                 }
 
                 if (addedToHierarchy) RefreshDropdown();
-            },
-            false
+            }
         );
     }
 }

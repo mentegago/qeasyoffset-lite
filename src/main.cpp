@@ -5,6 +5,7 @@
 #include "PresetManager.hpp"
 #include "UI/SettingsMenu.hpp"
 #include "bsml/shared/BSML.hpp"
+#include "custom-types/shared/register.hpp"
 #include "scotland2/shared/modloader.h"
 
 using namespace GlobalNamespace;
@@ -57,9 +58,10 @@ MOD_EXTERN_FUNC void setup(CModInfo *info) noexcept {
 // Called later on in the game loading - a good time to install function hooks
 MOD_EXTERN_FUNC void late_load() noexcept {
   il2cpp_functions::Init();
+  custom_types::Register::AutoRegister();
 
   BSML::Init();
-  QuestLite::UI::RegisterSettingsMenu();
+  QuestLite::UI::RegisterMainMenuButton();
 
   PaperLogger.info("Installing hooks...");
   INSTALL_HOOK(PaperLogger, VRController_TryGetControllerOffset);
