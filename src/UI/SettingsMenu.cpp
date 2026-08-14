@@ -52,6 +52,9 @@ namespace QuestLite::UI {
 
                     AddConfigValueToggle(container->get_transform(), getModConfig().enabled);
 
+                    // EXPERIMENTAL: see PresetManager.hpp. A/B toggle, no rebuild needed.
+                    AddConfigValueToggle(container->get_transform(), getModConfig().applyOculusModeCorrection);
+
                     CreateText(
                         container->get_transform(),
                         "Copy a PC EasyOffset preset (.json) into:\n" + PresetManager::GetPresetsDir(),

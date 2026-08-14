@@ -63,6 +63,14 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
     rot = Quaternion::op_Inequality(self->____lastTrackedRotation, Quaternion::get_identity()) ? self->____lastTrackedRotation : Quaternion::get_identity();
   }
 
+  if (QuestLite::getModConfig().applyOculusModeCorrection.GetValue()) {
+    // EasyOffset PC's own dormant TransformUtils.RemoveOculusModeOffsets, applied to the raw
+    // tracked pose before anything else - see PresetManager.hpp for why this is here as a
+    // toggle rather than assumed on or off.
+    rot = Quaternion::op_Multiply(rot, Quaternion::Euler(Vector3(-40.0f, 0.0f, 0.0f)));
+    pos = Vector3::op_Addition(pos, Quaternion::op_Multiply(rot, Vector3(0.0f, 0.0f, 0.055f)));
+  }
+
   auto transform = self->get_transform();
   transform->SetLocalPositionAndRotation(pos, rot);
 

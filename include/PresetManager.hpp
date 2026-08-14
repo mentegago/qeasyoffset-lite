@@ -26,6 +26,16 @@ namespace QuestLite {
         // and defaulting to "on" would be a lie about what the mod is currently doing.
         CONFIG_VALUE(enabled, bool, "Enabled", false);
         CONFIG_VALUE(selectedPreset, std::string, "SelectedPreset", std::string(""));
+
+        // EXPERIMENTAL: our own diagnostics found the gameplay controller's official baseline
+        // offset (_viewAnchorTransform) is identity, meaning this correction shouldn't be
+        // needed - but that's a Quest-only measurement, not a comparison against PC. This lets
+        // it be A/B tested without a rebuild: applies EasyOffset PC's own dormant
+        // TransformUtils.RemoveOculusModeOffsets (rotate -40 deg on X, then translate 0.055m
+        // along the new local Z) to the raw tracked pose before the preset offset, on the
+        // chance that correction is real on Quest even though our own measurement didn't
+        // detect it via this particular transform.
+        CONFIG_VALUE(applyOculusModeCorrection, bool, "ApplyOculusModeCorrection", false);
     };
 
     namespace PresetManager {
