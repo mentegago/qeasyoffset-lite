@@ -38,25 +38,12 @@ namespace {
 // didn't update live. Replacing Update() entirely applies our offset to the exact same
 // `transform` PC modifies, every single frame, exactly like PC does.
 MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *self) {
-  // Throttled diagnostic logging - once every ~120 calls per node (roughly once every
-  // couple seconds at 60-90Hz) so we can see, from a real device log, whether this hook is
-  // firing at all, what it reads as "enabled", and what it's actually computing/applying.
-  static int leftLogCounter = 0;
-  static int rightLogCounter = 0;
-  bool isLeft = self->____node == XR::XRNode::LeftHand;
-  int &logCounter = isLeft ? leftLogCounter : rightLogCounter;
-  bool shouldLog = (++logCounter % 120) == 1;
-
-  bool enabled = QuestLite::getModConfig().enabled.GetValue();
-
-  if (shouldLog) {
-    PaperLogger.info("VRController_Update hook fired: node={} enabled={}", isLeft ? "Left" : "Right", enabled);
-  }
-
-  if (!enabled) {
+  if (!QuestLite::getModConfig().enabled.GetValue()) {
     VRController_Update(self);
     return;
   }
+
+  bool isLeft = self->____node == XR::XRNode::LeftHand;
 
   Vector3 pos;
   Quaternion rot;
@@ -79,16 +66,6 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
 
   transform->Translate(hand.position);
   transform->set_rotation(Quaternion::op_Multiply(transform->get_rotation(), Quaternion::Euler(hand.rotationEuler)));
-
-  if (shouldLog) {
-    auto finalPos = transform->get_position();
-    PaperLogger.info(
-        "  tracked pos=({:.3f},{:.3f},{:.3f}) offset.position=({:.3f},{:.3f},{:.3f}) offset.rotationEuler=({:.1f},{:.1f},{:.1f}) -> final "
-        "world pos=({:.3f},{:.3f},{:.3f})",
-        pos.x, pos.y, pos.z, hand.position.x, hand.position.y, hand.position.z, hand.rotationEuler.x, hand.rotationEuler.y, hand.rotationEuler.z,
-        finalPos.x, finalPos.y, finalPos.z
-    );
-  }
 }
 
 // Called at the early stages of game loading

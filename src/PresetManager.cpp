@@ -5,6 +5,7 @@
 
 #include "UnityEngine/Quaternion.hpp"
 #include "beatsaber-hook/shared/config/config-utils.hpp"
+#include "beatsaber-hook/shared/utils/utils-functions.h"
 #include "main.hpp"
 #include "rapidjson-macros/shared/macros.hpp"
 
@@ -72,9 +73,24 @@ namespace QuestLite::PresetManager {
     bool ApplyByName(std::string const& name) {
         std::string path = GetPresetsDir() + name + ".json";
 
+        if (!fileexists(path)) {
+            PaperLogger.error("Preset '{}' not found at '{}'", name, path);
+            return false;
+        }
+
+        // EasyOffset PC writes presets with File.WriteAllText(path, json, Encoding.UTF8),
+        // and .NET's Encoding.UTF8 prepends a UTF-8 BOM by default. rapidjson's parser
+        // doesn't skip it, so every load fails with "string could not be parsed as json"
+        // unless we strip it ourselves first.
+        std::string content = readfile(path);
+        constexpr std::string_view utf8Bom = "\xEF\xBB\xBF";
+        if (content.starts_with(utf8Bom)) {
+            content.erase(0, utf8Bom.size());
+        }
+
         EasyOffsetPreset preset;
         try {
-            preset = ReadFromFile<EasyOffsetPreset>(path);
+            preset = ReadFromString<EasyOffsetPreset>(content);
         } catch (std::exception const& e) {
             PaperLogger.error("Failed to load preset '{}': {}", name, e.what());
             return false;
