@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "Diagnostics.hpp"
 #include "HMUI/ViewController.hpp"
 #include "PresetManager.hpp"
 #include "bsml/shared/BSML.hpp"
@@ -67,6 +68,11 @@ namespace QuestLite::UI {
                     });
 
                     CreateUIButton(container->get_transform(), "Refresh List", [] { RefreshDropdown(); });
+
+                    // TEMPORARY: see Diagnostics.hpp. On-demand rather than automatic so it
+                    // fires at a moment the user actually has a logcat capture running,
+                    // instead of racing (and losing to) launch timing.
+                    CreateUIButton(container->get_transform(), "Dump Diagnostics", [] { Diagnostics::DumpNow(); });
                 }
 
                 if (addedToHierarchy) RefreshDropdown();
