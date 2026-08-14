@@ -14,6 +14,12 @@ using namespace UnityEngine;
 namespace QuestLite::Diagnostics {
     namespace {
         void DumpAnchor(VRController *controller, bool isLeft) {
+            auto controllerTransform = controller->get_transform();
+            PaperLogger.info(
+                "{} VRController gameObject='{}' transformInstanceId={}", isLeft ? "Left" : "Right", static_cast<std::string>(controllerTransform->get_name()),
+                controllerTransform->GetInstanceID()
+            );
+
             auto anchor = controller->____viewAnchorTransform;
             if (!anchor) {
                 PaperLogger.info("{} _viewAnchorTransform is null", isLeft ? "Left" : "Right");
@@ -22,13 +28,16 @@ namespace QuestLite::Diagnostics {
             auto pos = anchor->get_localPosition();
             auto rotEuler = anchor->get_localRotation().get_eulerAngles();
             PaperLogger.info(
-                "{} _viewAnchorTransform localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", isLeft ? "Left" : "Right", pos.x, pos.y,
-                pos.z, rotEuler.x, rotEuler.y, rotEuler.z
+                "{} _viewAnchorTransform instanceId={} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", isLeft ? "Left" : "Right",
+                anchor->GetInstanceID(), pos.x, pos.y, pos.z, rotEuler.x, rotEuler.y, rotEuler.z
             );
         }
 
         // A single linear walk up (parent, grandparent, ...), bounded to 10 hops - no fan-out
-        // into children at all.
+        // into children at all. Logs each ancestor's Transform InstanceID alongside its name so
+        // it can be directly matched against a VRController/_viewAnchorTransform InstanceID
+        // dumped separately - name matches alone ("RightHand") aren't proof of being the same
+        // GameObject.
         void DumpAncestry(Saber *saber) {
             PaperLogger.info("=== Ancestor chain for Saber '{}' ===", static_cast<std::string>(saber->get_name()));
             Transform *t = saber->get_transform();
@@ -37,24 +46,28 @@ namespace QuestLite::Diagnostics {
                 auto pos = t->get_localPosition();
                 auto rotEuler = t->get_localRotation().get_eulerAngles();
                 PaperLogger.info(
-                    "  [{}] {} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", depth, static_cast<std::string>(t->get_name()), pos.x,
-                    pos.y, pos.z, rotEuler.x, rotEuler.y, rotEuler.z
+                    "  [{}] {} instanceId={} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", depth,
+                    static_cast<std::string>(t->get_name()), t->GetInstanceID(), pos.x, pos.y, pos.z, rotEuler.x, rotEuler.y, rotEuler.z
                 );
                 t = t->get_parent();
                 depth++;
             }
+        }
+
+        void DumpControllers() {
+            bool foundController = false;
+            for (auto &controller : Resources::FindObjectsOfTypeAll<VRController *>()) {
+                foundController = true;
+                DumpAnchor(controller, controller->____node == XR::XRNode::LeftHand);
+            }
+            if (!foundController) PaperLogger.info("No VRController found");
         }
     }
 
     void DumpNow() {
         PaperLogger.info("=== QuestLite::Diagnostics::DumpNow ===");
 
-        bool foundController = false;
-        for (auto &controller : Resources::FindObjectsOfTypeAll<VRController *>()) {
-            foundController = true;
-            DumpAnchor(controller, controller->____node == XR::XRNode::LeftHand);
-        }
-        if (!foundController) PaperLogger.info("No VRController found");
+        DumpControllers();
 
         bool foundSaber = false;
         for (auto &saber : Resources::FindObjectsOfTypeAll<Saber *>()) {
@@ -80,6 +93,11 @@ namespace QuestLite::Diagnostics {
             DumpAncestry(saber);
         }
 
-        if (foundAny) logged = true;
+        if (foundAny) {
+            // Dumped at the same instant, so its InstanceIDs can be directly matched against
+            // whatever showed up in the ancestor chain above.
+            DumpControllers();
+            logged = true;
+        }
     }
 }
