@@ -100,4 +100,24 @@ namespace QuestLite::Diagnostics {
             logged = true;
         }
     }
+
+    void TryLogAppliedOffsetOnce(
+        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 offsetPosition,
+        UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos, UnityEngine::Vector3 finalWorldRotEuler
+    ) {
+        static bool loggedLeft = false;
+        static bool loggedRight = false;
+        bool &logged = isLeft ? loggedLeft : loggedRight;
+        if (logged) return;
+        if (gameObjectName != "RightHand" && gameObjectName != "LeftHand") return;
+        logged = true;
+
+        PaperLogger.info(
+            "{} ({}) tracked=({:.4f},{:.4f},{:.4f}) offsetPos=({:.4f},{:.4f},{:.4f}) offsetRotEuler=({:.2f},{:.2f},{:.2f}) -> "
+            "finalWorldPos=({:.4f},{:.4f},{:.4f}) finalWorldRotEuler=({:.2f},{:.2f},{:.2f})",
+            isLeft ? "Left" : "Right", gameObjectName, trackedPos.x, trackedPos.y, trackedPos.z, offsetPosition.x, offsetPosition.y, offsetPosition.z,
+            offsetRotationEuler.x, offsetRotationEuler.y, offsetRotationEuler.z, finalWorldPos.x, finalWorldPos.y, finalWorldPos.z, finalWorldRotEuler.x,
+            finalWorldRotEuler.y, finalWorldRotEuler.z
+        );
+    }
 }

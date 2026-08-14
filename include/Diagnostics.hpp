@@ -1,5 +1,10 @@
 #pragma once
 
+#include <string>
+
+#include "UnityEngine/Quaternion.hpp"
+#include "UnityEngine/Vector3.hpp"
+
 namespace QuestLite::Diagnostics {
     // TEMPORARY: investigating why the applied offset doesn't match PC EasyOffset. Logs
     // _viewAnchorTransform's baked-in local pose per hand (a transform we never touch - tells
@@ -21,4 +26,16 @@ namespace QuestLite::Diagnostics {
     // automatic dump, reaching a level takes long enough (navigating menus, picking a song)
     // that a manually-attached logcat capture has plenty of time to already be running.
     void TryDumpSaberAncestryAutomatically();
+
+    // Logs the exact numbers going through the offset pipeline for the gameplay-confirmed
+    // "RightHand"/"LeftHand" VRController (not the menu pointer ones) once per hand: the raw
+    // tracked pose read from GetNodePose, the preset-derived offset being applied, and the
+    // final world position/rotation that results. Call from inside the VRController_Update
+    // hook, after computing everything but before returning. Cheap to call unconditionally -
+    // it no-ops immediately once both hands have logged once, or if gameObjectName doesn't
+    // match "RightHand"/"LeftHand".
+    void TryLogAppliedOffsetOnce(
+        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 offsetPosition,
+        UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos, UnityEngine::Vector3 finalWorldRotEuler
+    );
 }
