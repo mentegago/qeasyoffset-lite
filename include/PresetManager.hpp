@@ -22,7 +22,9 @@ namespace QuestLite {
     };
 
     DECLARE_CONFIG(ModConfig) {
-        CONFIG_VALUE(enabled, bool, "Enabled", true);
+        // Off by default - there's nothing to apply until the user has picked a preset,
+        // and defaulting to "on" would be a lie about what the mod is currently doing.
+        CONFIG_VALUE(enabled, bool, "Enabled", false);
         CONFIG_VALUE(selectedPreset, std::string, "SelectedPreset", std::string(""));
     };
 
