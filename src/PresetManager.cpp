@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 
+#include "ControllerOffset.hpp"
 #include "UnityEngine/Quaternion.hpp"
 #include "beatsaber-hook/shared/config/config-utils.hpp"
 #include "main.hpp"
@@ -39,6 +40,11 @@ namespace QuestLite::PresetManager {
     void Init() {
         ConfigUtils::ConfigParent<ModConfig_t>::Init(modInfo);
         std::filesystem::create_directories(GetPresetsDir());
+
+        // Beat Saber only re-reads a controller's offset at specific moments (init, a rare
+        // "tracking reference changed" event), never every frame - so toggling Enabled has
+        // to force a re-application itself rather than relying on that happening naturally.
+        getModConfig().enabled.AddChangeEvent([](bool) { RefreshActiveControllers(); });
 
         auto selected = getModConfig().selectedPreset.GetValue();
         if (!selected.empty()) {
@@ -89,6 +95,7 @@ namespace QuestLite::PresetManager {
         currentOffsets.right = ComputeHandOffset(preset.rightSaberPivotPosition, preset.rightSaberRotationEuler, preset.rightSaberZOffset);
 
         getModConfig().selectedPreset.SetValue(name);
+        RefreshActiveControllers();
         PaperLogger.info("Applied preset '{}'", name);
         return true;
     }

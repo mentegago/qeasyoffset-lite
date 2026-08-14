@@ -4,6 +4,7 @@
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
 #include "UI/SettingsMenu.hpp"
+#include "UnityEngine/Pose.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "custom-types/shared/register.hpp"
 #include "scotland2/shared/modloader.h"
@@ -23,11 +24,15 @@ Configuration &getConfig() {
   return config;
 }
 
-// Hooks the same extension point Beat Saber itself uses for per-hand controller
-// offsets (see EasyOffset/investigation/04-easyoffsetlite-plan.md). When enabled, this
-// hands the base game's own TryGetControllerOffset implementation our ControllerOffset
-// instance instead of whatever (if anything) is already assigned, so the game computes
-// the final pose itself from whatever preset is currently loaded.
+// Hooks the same extension point Beat Saber itself uses for per-hand controller offsets
+// (see EasyOffset/investigation/04-easyoffsetlite-plan.md). Deliberately does NOT go
+// through the game's own composition logic (VRController's private static
+// TryGetControllerOffset overload) - that path adds our offset on top of
+// vrPlatformHelper.TryGetPoseOffsetForNode()'s own baseline and mirrors the whole result
+// for the left hand, neither of which EasyOffset PC's math accounts for. Instead this sets
+// the exact same absolute pose EasyOffset PC would apply directly to the raw tracked
+// transform: pivotPosition + rotation * (0,0,zOffset), fully replacing whatever the base
+// game/official offset would have been for that hand.
 MAKE_HOOK_MATCH(
     VRController_TryGetControllerOffset,
     static_cast<bool (VRController::*)(::ByRef<Pose>)>(&VRController::TryGetControllerOffset),
@@ -39,7 +44,11 @@ MAKE_HOOK_MATCH(
     return VRController_TryGetControllerOffset(self, poseOffset);
   }
 
-  return VRController::TryGetControllerOffset(self->____vrPlatformHelper, QuestLite::GetControllerOffsetInstance(), self->____node, poseOffset);
+  auto const &offsets = QuestLite::PresetManager::Current();
+  auto const &hand = (self->____node == XR::XRNode::LeftHand) ? offsets.left : offsets.right;
+
+  *poseOffset = Pose(hand.position, Quaternion::Euler(hand.rotationEuler));
+  return true;
 }
 
 // Called at the early stages of game loading
