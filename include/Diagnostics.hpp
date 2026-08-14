@@ -28,14 +28,20 @@ namespace QuestLite::Diagnostics {
     void TryDumpSaberAncestryAutomatically();
 
     // Logs the exact numbers going through the offset pipeline for the gameplay-confirmed
-    // "RightHand"/"LeftHand" VRController (not the menu pointer ones) once per hand: the raw
-    // tracked pose read from GetNodePose, the preset-derived offset being applied, and the
-    // final world position/rotation that results. Call from inside the VRController_Update
-    // hook, after computing everything but before returning. Cheap to call unconditionally -
-    // it no-ops immediately once both hands have logged once, or if gameObjectName doesn't
-    // match "RightHand"/"LeftHand".
-    void TryLogAppliedOffsetOnce(
-        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 offsetPosition,
-        UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos, UnityEngine::Vector3 finalWorldRotEuler
+    // "RightHand"/"LeftHand" VRController (not the menu pointer ones): the raw tracked
+    // position/rotation read from GetNodePose, the preset-derived offset being applied, and
+    // the final world position/rotation that results. Call from inside the VRController_Update
+    // hook, after computing everything but before returning.
+    //
+    // Logs periodically (roughly once a second per hand), not once - there's no way to
+    // reliably catch a single one-shot log at the exact moment you're holding a specific
+    // pose, so instead you can hold still for a moment at your own pace and read back
+    // whatever was logged during that window. Cheap to call unconditionally; no-ops
+    // immediately if gameObjectName doesn't match "RightHand"/"LeftHand" or it isn't time
+    // for the next periodic log yet.
+    void LogAppliedOffsetPeriodically(
+        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 trackedRotEuler,
+        UnityEngine::Vector3 offsetPosition, UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos,
+        UnityEngine::Vector3 finalWorldRotEuler
     );
 }

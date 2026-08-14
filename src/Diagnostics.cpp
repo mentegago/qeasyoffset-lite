@@ -101,23 +101,24 @@ namespace QuestLite::Diagnostics {
         }
     }
 
-    void TryLogAppliedOffsetOnce(
-        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 offsetPosition,
-        UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos, UnityEngine::Vector3 finalWorldRotEuler
+    void LogAppliedOffsetPeriodically(
+        bool isLeft, std::string const &gameObjectName, UnityEngine::Vector3 trackedPos, UnityEngine::Vector3 trackedRotEuler,
+        UnityEngine::Vector3 offsetPosition, UnityEngine::Vector3 offsetRotationEuler, UnityEngine::Vector3 finalWorldPos,
+        UnityEngine::Vector3 finalWorldRotEuler
     ) {
-        static bool loggedLeft = false;
-        static bool loggedRight = false;
-        bool &logged = isLeft ? loggedLeft : loggedRight;
-        if (logged) return;
         if (gameObjectName != "RightHand" && gameObjectName != "LeftHand") return;
-        logged = true;
+
+        static int leftCounter = 0;
+        static int rightCounter = 0;
+        int &counter = isLeft ? leftCounter : rightCounter;
+        if ((++counter % 90) != 0) return;  // roughly once a second at 90Hz
 
         PaperLogger.info(
-            "{} ({}) tracked=({:.4f},{:.4f},{:.4f}) offsetPos=({:.4f},{:.4f},{:.4f}) offsetRotEuler=({:.2f},{:.2f},{:.2f}) -> "
-            "finalWorldPos=({:.4f},{:.4f},{:.4f}) finalWorldRotEuler=({:.2f},{:.2f},{:.2f})",
-            isLeft ? "Left" : "Right", gameObjectName, trackedPos.x, trackedPos.y, trackedPos.z, offsetPosition.x, offsetPosition.y, offsetPosition.z,
-            offsetRotationEuler.x, offsetRotationEuler.y, offsetRotationEuler.z, finalWorldPos.x, finalWorldPos.y, finalWorldPos.z, finalWorldRotEuler.x,
-            finalWorldRotEuler.y, finalWorldRotEuler.z
+            "{} ({}) tracked=({:.4f},{:.4f},{:.4f}) trackedRotEuler=({:.2f},{:.2f},{:.2f}) offsetPos=({:.4f},{:.4f},{:.4f}) "
+            "offsetRotEuler=({:.2f},{:.2f},{:.2f}) -> finalWorldPos=({:.4f},{:.4f},{:.4f}) finalWorldRotEuler=({:.2f},{:.2f},{:.2f})",
+            isLeft ? "Left" : "Right", gameObjectName, trackedPos.x, trackedPos.y, trackedPos.z, trackedRotEuler.x, trackedRotEuler.y, trackedRotEuler.z,
+            offsetPosition.x, offsetPosition.y, offsetPosition.z, offsetRotationEuler.x, offsetRotationEuler.y, offsetRotationEuler.z, finalWorldPos.x,
+            finalWorldPos.y, finalWorldPos.z, finalWorldRotEuler.x, finalWorldRotEuler.y, finalWorldRotEuler.z
         );
     }
 }

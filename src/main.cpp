@@ -72,8 +72,8 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
   transform->Translate(hand.position);
   transform->set_rotation(Quaternion::op_Multiply(transform->get_rotation(), Quaternion::Euler(hand.rotationEuler)));
 
-  QuestLite::Diagnostics::TryLogAppliedOffsetOnce(
-      isLeft, static_cast<std::string>(transform->get_name()), pos, hand.position, hand.rotationEuler, transform->get_position(),
+  QuestLite::Diagnostics::LogAppliedOffsetPeriodically(
+      isLeft, static_cast<std::string>(transform->get_name()), pos, rot.get_eulerAngles(), hand.position, hand.rotationEuler, transform->get_position(),
       transform->get_rotation().get_eulerAngles()
   );
 }
