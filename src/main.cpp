@@ -1,10 +1,9 @@
 #include "main.hpp"
 
-#include "ControllerOffset.hpp"
+#include "GlobalNamespace/IVRPlatformHelper.hpp"
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
 #include "UI/SettingsMenu.hpp"
-#include "UnityEngine/Pose.hpp"
 #include "bsml/shared/BSML.hpp"
 #include "custom-types/shared/register.hpp"
 #include "scotland2/shared/modloader.h"
@@ -24,31 +23,47 @@ Configuration &getConfig() {
   return config;
 }
 
-// Hooks the same extension point Beat Saber itself uses for per-hand controller offsets
-// (see EasyOffset/investigation/04-easyoffsetlite-plan.md). Deliberately does NOT go
-// through the game's own composition logic (VRController's private static
-// TryGetControllerOffset overload) - that path adds our offset on top of
-// vrPlatformHelper.TryGetPoseOffsetForNode()'s own baseline and mirrors the whole result
-// for the left hand, neither of which EasyOffset PC's math accounts for. Instead this sets
-// the exact same absolute pose EasyOffset PC would apply directly to the raw tracked
-// transform: pivotPosition + rotation * (0,0,zOffset), fully replacing whatever the base
-// game/official offset would have been for that hand.
-MAKE_HOOK_MATCH(
-    VRController_TryGetControllerOffset,
-    static_cast<bool (VRController::*)(::ByRef<Pose>)>(&VRController::TryGetControllerOffset),
-    bool,
-    VRController *self,
-    ::ByRef<Pose> poseOffset
-) {
+namespace {
+  const Vector3 kDefaultLeftPosition(-0.2f, 0.05f, 0.0f);
+  const Vector3 kDefaultRightPosition(0.2f, 0.05f, 0.0f);
+}
+
+// A 1-to-1 port of EasyOffset PC's own Harmony patch on this exact method
+// (VRControllerUpdatePatch.cs + TransformUtils.AdjustControllerTransform - confirmed via
+// ILSpy against both the GitHub source and the shipped EasyOffset.dll). Vanilla
+// VRController.Update() just writes the raw tracked pose to `transform` and does nothing
+// else; the offset applied via TryGetControllerOffset()/UpdateAnchorOffsetPose() lands on
+// a *different*, child transform (_viewAnchorTransform) that the game only refreshes on
+// rare events, not every frame - which is why routing through it didn't match PC and
+// didn't update live. Replacing Update() entirely applies our offset to the exact same
+// `transform` PC modifies, every single frame, exactly like PC does.
+MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *self) {
   if (!QuestLite::getModConfig().enabled.GetValue()) {
-    return VRController_TryGetControllerOffset(self, poseOffset);
+    VRController_Update(self);
+    return;
   }
+
+  Vector3 pos;
+  Quaternion rot;
+  bool poseValid = self->____vrPlatformHelper->GetNodePose(self->____node, self->____nodeIdx, pos, rot);
+  if (poseValid) {
+    self->____lastTrackedPosition = pos;
+    self->____lastTrackedRotation = rot;
+  } else {
+    pos = Vector3::op_Inequality(self->____lastTrackedPosition, Vector3::get_zero())
+              ? self->____lastTrackedPosition
+              : (self->____node == XR::XRNode::LeftHand ? kDefaultLeftPosition : kDefaultRightPosition);
+    rot = Quaternion::op_Inequality(self->____lastTrackedRotation, Quaternion::get_identity()) ? self->____lastTrackedRotation : Quaternion::get_identity();
+  }
+
+  auto transform = self->get_transform();
+  transform->SetLocalPositionAndRotation(pos, rot);
 
   auto const &offsets = QuestLite::PresetManager::Current();
   auto const &hand = (self->____node == XR::XRNode::LeftHand) ? offsets.left : offsets.right;
 
-  *poseOffset = Pose(hand.position, Quaternion::Euler(hand.rotationEuler));
-  return true;
+  transform->Translate(hand.position);
+  transform->set_rotation(Quaternion::op_Multiply(transform->get_rotation(), Quaternion::Euler(hand.rotationEuler)));
 }
 
 // Called at the early stages of game loading
@@ -73,6 +88,6 @@ MOD_EXTERN_FUNC void late_load() noexcept {
   QuestLite::UI::RegisterMainMenuButton();
 
   PaperLogger.info("Installing hooks...");
-  INSTALL_HOOK(PaperLogger, VRController_TryGetControllerOffset);
+  INSTALL_HOOK(PaperLogger, VRController_Update);
   PaperLogger.info("Installed all hooks!");
 }
