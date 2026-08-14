@@ -1,0 +1,49 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "UnityEngine/Vector3.hpp"
+#include "config-utils/shared/config-utils.hpp"
+
+namespace QuestLite {
+    // Per-hand offset already converted into the units/space the game wants:
+    // position in meters, rotation as Euler degrees. Computed once when a preset is
+    // loaded (not per-frame) - see PresetManager.cpp for the exact formula, which
+    // mirrors EasyOffset PC's TransformUtils.GetSaberTranslation.
+    struct HandOffset {
+        UnityEngine::Vector3 position{0.0f, 0.0f, 0.0f};
+        UnityEngine::Vector3 rotationEuler{0.0f, 0.0f, 0.0f};
+    };
+
+    struct AppliedOffsets {
+        HandOffset left;
+        HandOffset right;
+    };
+
+    DECLARE_CONFIG(ModConfig) {
+        CONFIG_VALUE(enabled, bool, "Enabled", true);
+        CONFIG_VALUE(selectedPreset, std::string, "SelectedPreset", std::string(""));
+    };
+
+    namespace PresetManager {
+        // Must be called once from setup(), before anything else in this namespace is used.
+        void Init();
+
+        // Absolute path to the folder presets are read from, creating it if missing.
+        std::string GetPresetsDir();
+
+        // Preset file names (without ".json"), sorted alphabetically.
+        std::vector<std::string> ListPresetNames();
+
+        // Parses <name>.json from the presets folder and, if valid, makes it the
+        // active offset (Current()) and persists the selection to ModConfig.
+        // Returns false (leaving the previous offset active) if the file is
+        // missing, malformed, or not a "2.0" EasyOffset preset.
+        bool ApplyByName(std::string const& name);
+
+        // The offset currently in effect. Defaults to zero/identity (i.e. no-op)
+        // until a preset is successfully applied.
+        AppliedOffsets const& Current();
+    }
+}
