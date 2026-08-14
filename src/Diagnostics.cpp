@@ -63,4 +63,23 @@ namespace QuestLite::Diagnostics {
         }
         if (!foundSaber) PaperLogger.info("No Saber found (not in a level?)");
     }
+
+    void TryDumpSaberAncestryAutomatically() {
+        static bool logged = false;
+        static int frameCounter = 0;
+        if (logged) return;
+        // Only actually scan roughly a few times a second (not every single call) - the check
+        // above is nearly free, but Resources::FindObjectsOfTypeAll is a real scene scan and
+        // running it at full per-hand Update() frequency indefinitely (however long it takes
+        // to navigate to a level) could itself cause a hitch.
+        if ((++frameCounter % 30) != 0) return;
+
+        bool foundAny = false;
+        for (auto &saber : Resources::FindObjectsOfTypeAll<Saber *>()) {
+            foundAny = true;
+            DumpAncestry(saber);
+        }
+
+        if (foundAny) logged = true;
+    }
 }

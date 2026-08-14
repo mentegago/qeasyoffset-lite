@@ -1,5 +1,6 @@
 #include "main.hpp"
 
+#include "Diagnostics.hpp"
 #include "GlobalNamespace/IVRPlatformHelper.hpp"
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
@@ -38,6 +39,8 @@ namespace {
 // didn't update live. Replacing Update() entirely applies our offset to the exact same
 // `transform` PC modifies, every single frame, exactly like PC does.
 MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *self) {
+  QuestLite::Diagnostics::TryDumpSaberAncestryAutomatically();
+
   if (!QuestLite::getModConfig().enabled.GetValue()) {
     VRController_Update(self);
     return;
