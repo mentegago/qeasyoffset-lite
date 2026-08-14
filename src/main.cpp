@@ -1,5 +1,7 @@
 #include "main.hpp"
 
+#include <string>
+
 #include "GlobalNamespace/IVRPlatformHelper.hpp"
 #include "GlobalNamespace/VRController.hpp"
 #include "PresetManager.hpp"
@@ -26,6 +28,49 @@ Configuration &getConfig() {
 namespace {
   const Vector3 kDefaultLeftPosition(-0.2f, 0.05f, 0.0f);
   const Vector3 kDefaultRightPosition(0.2f, 0.05f, 0.0f);
+
+  // TEMPORARY diagnostic: dumps VRController's transform hierarchy once per hand, so we can
+  // see (a) whether _viewAnchorTransform carries a non-identity baseline offset from the
+  // game's own official per-controller-type profile, which our hook never touches, and
+  // (b) where the actual saber render model is parented (directly under VRController's
+  // transform, which we DO modify, or under _viewAnchorTransform, which we don't) - either
+  // of which would explain a large discrepancy vs PC without any bug in the offset math itself.
+  void DumpHierarchy(Transform *transform, int depth, int maxDepth) {
+    if (!transform || depth > maxDepth) return;
+    auto localPos = transform->get_localPosition();
+    auto localRotEuler = transform->get_localRotation().get_eulerAngles();
+    std::string indent(static_cast<size_t>(depth) * 2, ' ');
+    PaperLogger.info(
+        "{}{} localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", indent, static_cast<std::string>(transform->get_name()), localPos.x,
+        localPos.y, localPos.z, localRotEuler.x, localRotEuler.y, localRotEuler.z
+    );
+    int childCount = transform->GetChildCount();
+    for (int i = 0; i < childCount; i++) {
+      DumpHierarchy(transform->GetChild(i), depth + 1, maxDepth);
+    }
+  }
+
+  void DumpControllerOnce(VRController *self, bool isLeft) {
+    static bool loggedLeft = false;
+    static bool loggedRight = false;
+    bool &logged = isLeft ? loggedLeft : loggedRight;
+    if (logged) return;
+    logged = true;
+
+    PaperLogger.info("=== Hierarchy dump for {} VRController ===", isLeft ? "Left" : "Right");
+    auto anchor = self->____viewAnchorTransform;
+    if (anchor) {
+      auto anchorPos = anchor->get_localPosition();
+      auto anchorRotEuler = anchor->get_localRotation().get_eulerAngles();
+      PaperLogger.info(
+          "_viewAnchorTransform localPos=({:.3f},{:.3f},{:.3f}) localRotEuler=({:.1f},{:.1f},{:.1f})", anchorPos.x, anchorPos.y, anchorPos.z,
+          anchorRotEuler.x, anchorRotEuler.y, anchorRotEuler.z
+      );
+    } else {
+      PaperLogger.info("_viewAnchorTransform is null");
+    }
+    DumpHierarchy(self->get_transform(), 0, 6);
+  }
 }
 
 // A 1-to-1 port of EasyOffset PC's own Harmony patch on this exact method
@@ -44,6 +89,7 @@ MAKE_HOOK_MATCH(VRController_Update, &VRController::Update, void, VRController *
   }
 
   bool isLeft = self->____node == XR::XRNode::LeftHand;
+  DumpControllerOnce(self, isLeft);
 
   Vector3 pos;
   Quaternion rot;
